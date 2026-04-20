@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PE Study Kit - Minimal</title>
+  <style>
+    :root {
+      --bg: #f7f8fa;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --btn: #111827;
+      --btnText: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 1.2rem;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+    }
+    .question {
+      font-size: 1.06rem;
+      margin: 8px 0 12px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    button {
+      border: 1px solid var(--btn);
+      background: var(--btn);
+      color: var(--btnText);
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+    .answer {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      background: #fcfcfd;
+      display: none;
+      margin-top: 8px;
+    }
+    ul { margin: 8px 0 0 20px; }
+    textarea, input, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px;
+      font-size: 0.92rem;
+      background: #fff;
+      color: var(--text);
+    }
+    textarea { min-height: 96px; resize: vertical; }
+    details { margin-bottom: 10px; }
+    code {
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      background: #fcfcfd;
+      min-height: 120px;
+      font-size: 0.92rem;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PE Study Kit (Minimal)</h1>
+    <div class="grid">
+      <section class="card">
+        <h2>Question</h2>
+        <div class="meta" id="levelText">Level: Basic | Progress: 0/8</div>
+        <div class="meta" id="topicText">Topic: Statements</div>
+        <div class="question" id="questionText">Click "Next Question" to start.</div>
+        <div class="row">
+          <button onclick="nextQuestion()">Next Question</button>
+          <button class="secondary" onclick="refreshInternetQuestions(true)">Refresh Net Questions</button>
+          <button class="secondary" onclick="toggleAnswer()">Show/Hide Answer</button>
+        </div>
+        <div class="answer" id="answerBox">
+          <strong>Model answer points:</strong>
+          <ul id="answerList"></ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>LLM Concept Chat</h2>
+        <details>
+          <summary>Setup (one time)</summary>
+          <div class="meta">Pick a provider preset. Best free fit: OpenRouter free models (OpenAI-compatible API, good quality, easy setup).</div>
+          <select id="providerPreset">
+            <option value="openrouter">OpenRouter (free models) - recommended</option>
+            <option value="groq">Groq (free tier)</option>
+            <option value="openai">OpenAI API (paid, if enabled)</option>
+            <option value="custom">Custom OpenAI-compatible endpoint</option>
+          </select>
+          <div style="height:8px"></div>
+          <button class="secondary" onclick="applyPreset()">Apply Preset</button>
+          <div style="height:8px"></div>
+          <input id="endpoint" placeholder="Endpoint" />
+          <div style="height:8px"></div>
+          <input id="model" placeholder="Model (e.g. gpt-4o-mini)" />
+          <div style="height:8px"></div>
+          <input id="apiKey" type="password" placeholder="Provider API Key" />
+          <div style="height:8px"></div>
+          <button class="secondary" onclick="saveSettings()">Save Settings</button>
+          <div class="meta" id="presetHint">Tip: For OpenRouter, create a free API key at openrouter.ai/keys.</div>
+        </details>
+        <textarea id="conceptInput" placeholder="Ask a concept question, e.g. Explain debt sweep in an LBO simply."></textarea>
+        <div class="row">
+          <button onclick="askLLM()">Ask</button>
+          <button class="secondary" onclick="askCurrentQuestionConcept()">Ask about current question</button>
+        </div>
+        <code id="llmOutput">No answer yet.</code>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const stageOrder = ["basic", "intermediate", "hard"];
+    const stageTarget = { basic: 8, intermediate: 8, hard: 8 };
+    const stageMap = { basic: "Basic", intermediate: "Intermediate", hard: "Hard" };
+
+    const baseBank = [
+      // Basic
+      { level: "basic", topic: "statements", q: "3-statement model: walk me through how Net Income flows into CFS and then to Balance Sheet cash.", a: ["Start with Net Income.", "Add non-cash items (D&A), adjust working capital, then include CFI/CFF.", "Ending cash on CFS updates cash on Balance Sheet."] },
+      { level: "basic", topic: "statements", q: "If depreciation increases by $10, what is the effect on tax, net income, and cash?", a: ["Tax falls by $10 x tax rate.", "Net income decreases by after-tax amount.", "Cash increases by tax shield because depreciation is non-cash and added back."] },
+      { level: "basic", topic: "valuation", q: "Trading comps basics: why do we use EV/EBITDA instead of P/E for capital-intensive comparisons?", a: ["EV/EBITDA is capital-structure neutral.", "P/E is impacted by leverage and tax.", "EV/EBITDA better isolates operating value across peers."] },
+      { level: "basic", topic: "valuation", q: "DCF basics: what are the 4 core building blocks of a DCF?", a: ["Forecast free cash flow.", "Discount with WACC.", "Estimate terminal value.", "Sum PV of explicit period + PV of terminal value."] },
+      { level: "basic", topic: "lbo", q: "LBO basics: what are the main return drivers?", a: ["Entry valuation.", "EBITDA growth/margin expansion.", "Debt paydown (deleveraging).", "Exit multiple and hold period."] },
+      { level: "basic", topic: "merger model", q: "Merger model basics: what does accretion/dilution mean?", a: ["Accretion means combined EPS increases.", "Dilution means combined EPS decreases.", "Driven by purchase price, synergies, financing mix, and target valuation."] },
+      { level: "basic", topic: "diligence", q: "What is buy-side diligence and why is it central in PE deals?", a: ["It validates investment thesis and downside risks.", "Covers commercial, financial, legal, tax, and operational workstreams.", "Findings directly influence valuation and transaction terms."] },
+      { level: "basic", topic: "exits", q: "What are common PE exit routes?", a: ["Secondary sale to another sponsor.", "Strategic sale to an acquirer.", "IPO in suitable market conditions."] },
+
+      // Intermediate
+      { level: "intermediate", topic: "statements", q: "3-statement sensitivity: if AR rises faster than revenue, what does that signal and where does it hit?", a: ["Possible collection pressure or aggressive revenue recognition.", "Higher AR is a use of cash in CFO.", "Liquidity quality deteriorates despite reported earnings."] },
+      { level: "intermediate", topic: "valuation", q: "Trading comps: how do you build a clean peer set for a niche company?", a: ["Match business model, margins, growth, and geography.", "Normalize one-offs and accounting differences.", "Use nearest true peers + explain why each comp is included."] },
+      { level: "intermediate", topic: "valuation", q: "DCF modelling: explain unlevered FCF formula and common mistakes in projecting it.", a: ["FCF = EBIT(1-tax) + D&A - CapEx - change in NWC.", "Do not mix levered/unlevered cash flows.", "Use realistic CapEx and working-capital assumptions."] },
+      { level: "intermediate", topic: "valuation", q: "DCF terminal value: perpetuity growth vs exit multiple method - when to use each?", a: ["Perpetuity ties to long-term economic growth logic.", "Exit multiple ties to market convention.", "Cross-check both for reasonableness."] },
+      { level: "intermediate", topic: "lbo", q: "LBO model: walk through sources & uses and how that links to sponsor equity check.", a: ["Uses: purchase price, fees, debt refinance.", "Sources: debt tranches + sponsor equity.", "Residual funding gap is sponsor equity check."] },
+      { level: "intermediate", topic: "merger model", q: "Merger model: what are the most important assumptions that decide accretion/dilution?", a: ["Purchase premium.", "Synergy timing and credibility.", "Cost of financing and mix (cash/debt/stock)."] },
+      { level: "intermediate", topic: "diligence", q: "How does QoE reshape purchase price negotiation?", a: ["Normalizes EBITDA and removes weak add-backs.", "Can lower enterprise value and debt capacity.", "Feeds into SPA protections and working-capital negotiations."] },
+      { level: "intermediate", topic: "industries", q: "How do you assess industry attractiveness in PE underwriting?", a: ["Check structural growth and cyclicality.", "Map competitive intensity and barriers to entry.", "Identify where value pools are expanding or shrinking."] },
+
+      // Hard
+      { level: "hard", topic: "statements", q: "3-statement + valuation integration: how do working-capital assumptions change DCF value materially?", a: ["NWC is a cash flow driver in FCF.", "Persistent WC investment lowers present value.", "Small WC assumption changes compound over forecast period + terminal value."] },
+      { level: "hard", topic: "valuation", q: "Trading comps under market dislocation: how do you avoid false signals from compressed multiples?", a: ["Use cycle-adjusted earnings.", "Triangulate with historical ranges and transactions.", "Focus on relative spread vs true peers, not absolute median alone."] },
+      { level: "hard", topic: "valuation", q: "DCF robustness: how do you defend WACC and terminal growth in investment committee?", a: ["Anchor to risk-free, ERP, beta logic, and capital structure target.", "Keep terminal growth below long-run nominal GDP-like bounds.", "Present sensitivity table and decision range, not a single-point answer."] },
+      { level: "hard", topic: "lbo", q: "LBO downside case: if exit multiple contracts by 2 turns, how can you still hit target IRR?", a: ["Underwrite lower entry.", "Drive EBITDA operationally.", "Accelerate deleveraging and protect cash conversion.", "Consider bolt-ons at attractive multiples."] },
+      { level: "hard", topic: "merger model", q: "Merger model hard case: explain when EPS accretion can still destroy value.", a: ["Accretion can come from cheap financing/accounting optics.", "If ROIC < WACC post-deal, value is destroyed.", "Need strategic and cash return logic beyond EPS optics."] },
+      { level: "hard", topic: "valuation", q: "Cross-framework challenge: how would you reconcile outputs from trading comps, DCF, and LBO in final valuation view?", a: ["Use each as a lens: market, intrinsic, and returns-driven.", "Weight based on business maturity/cycle and deal context.", "Set decision range with explicit risks and downside case."] },
+      { level: "hard", topic: "diligence", q: "Which post-LOI diligence findings most often break deals and how do you pre-empt them?", a: ["QoE gaps, legal liabilities, customer churn surprises.", "Form targeted hypotheses pre-LOI and test early.", "Build downside walk-away thresholds before confirmatory work."] },
+      { level: "hard", topic: "exits", q: "How do you underwrite exit optionality at entry?", a: ["Map sponsor, strategic, and IPO buyer universes.", "Define required scale/margin/governance milestones by route.", "Ensure value-creation plan aligns to likely buyer criteria."] }
+    ];
+
+    let internetBank = [];
+    let current = null;
+    const llmStorageKey = "peMinimalLlm";
+    let stageState = { index: 0, shownInStage: 0, pools: { basic: [], intermediate: [], hard: [] }, pointers: { basic: 0, intermediate: 0, hard: 0 } };
+    const presets = {
+      openrouter: {
+        endpoint: "https://openrouter.ai/api/v1/chat/completions",
+        model: "openrouter/auto",
+        hint: "OpenRouter free models change often. Default uses openrouter/auto with fallback discovery. Key: https://openrouter.ai/keys"
+      },
+      groq: {
+        endpoint: "https://api.groq.com/openai/v1/chat/completions",
+        model: "llama-3.1-8b-instant",
+        hint: "Groq free tier is very fast. Get key: https://console.groq.com/keys"
+      },
+      openai: {
+        endpoint: "https://api.openai.com/v1/chat/completions",
+        model: "gpt-4o-mini",
+        hint: "OpenAI API requires separate API billing from ChatGPT Pro."
+      },
+      custom: {
+        endpoint: "",
+        model: "",
+        hint: "Enter any OpenAI-compatible endpoint and model."
+      }
+    };
+
+    function shuffle(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = copy[i];
+        copy[i] = copy[j];
+        copy[j] = t;
+      }
+      return copy;
+    }
+
+    function rebuildPools() {
+      const all = baseBank.concat(internetBank);
+      stageState.pools.basic = shuffle(all.filter(x => x.level === "basic"));
+      stageState.pools.intermediate = shuffle(all.filter(x => x.level === "intermediate"));
+      stageState.pools.hard = shuffle(all.filter(x => x.level === "hard"));
+      stageState.pointers = { basic: 0, intermediate: 0, hard: 0 };
+      stageState.index = 0;
+      stageState.shownInStage = 0;
+    }
+
+    function nextQuestion() {
+      const stage = stageOrder[stageState.index];
+      const pool = stageState.pools[stage];
+      if (!pool.length) {
+        document.getElementById("questionText").textContent = "No questions available in this stage yet. Refresh Net Questions.";
+        return;
+      }
+      const ptr = stageState.pointers[stage] % pool.length;
+      current = pool[ptr];
+      stageState.pointers[stage] += 1;
+      stageState.shownInStage += 1;
+      const displayCount = stageState.shownInStage;
+      if (stageState.shownInStage >= stageTarget[stage] && stageState.index < stageOrder.length - 1) {
+        stageState.index += 1;
+        stageState.shownInStage = 0;
+      }
+      document.getElementById("levelText").textContent = `Level: ${stageMap[current.level]} | Progress: ${Math.min(displayCount, stageTarget[current.level])}/${stageTarget[current.level]}`;
+      document.getElementById("topicText").textContent = `Topic: ${current.topic || "general"}`;
+      document.getElementById("questionText").textContent = current.q;
+      document.getElementById("answerList").innerHTML = current.a.map(x => `<li>${x}</li>`).join("");
+      document.getElementById("answerBox").style.display = "none";
+    }
+
+    function toggleAnswer() {
+      const el = document.getElementById("answerBox");
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+
+    async function refreshInternetQuestions(showMsg = false) {
+      const terms = [
+        "Three-statement model", "Financial modeling", "Working capital",
+        "Comparable company analysis", "Enterprise value", "Discounted cash flow",
+        "Leveraged buyout", "Internal rate of return", "Accretion dilution analysis", "Mergers and acquisitions",
+        "Due diligence", "Commercial due diligence", "Private equity", "Industry analysis", "Exit strategy"
+      ];
+      const loaded = [];
+      for (let i = 0; i < terms.length; i += 1) {
+        try {
+          const r = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(terms[i])}`);
+          if (!r.ok) continue;
+          const j = await r.json();
+          if (!j || !j.title) continue;
+          loaded.push({
+            level: inferLevel(j.title),
+            topic: inferTopic(j.title),
+            q: `Internet prompt: ${j.title}. Explain this concept and apply it to PE underwriting.`,
+            a: [
+              `Define ${j.title} in one line.`,
+              "Explain how it impacts valuation, risk, or returns in PE.",
+              "Give one practical modelling example (3-statement / comps / DCF / LBO / merger)."
+            ]
+          });
+        } catch (e) {
+          // ignore web errors
+        }
+      }
+      internetBank = loaded;
+      rebuildPools();
+      if (showMsg) {
+        document.getElementById("questionText").textContent = `Loaded ${internetBank.length} dynamic net questions. Click Next Question.`;
+      }
+    }
+
+    function inferLevel(title) {
+      const t = title.toLowerCase();
+      if (["working capital", "enterprise value", "financial modeling", "three-statement"].some(k => t.includes(k))) return "basic";
+      if (["discounted cash flow", "comparable", "lbo", "internal rate"].some(k => t.includes(k))) return "intermediate";
+      return "hard";
+    }
+
+    function inferTopic(title) {
+      const t = title.toLowerCase();
+      if (t.includes("statement") || t.includes("working capital")) return "statements";
+      if (t.includes("discounted cash flow") || t.includes("comparable") || t.includes("enterprise value")) return "valuation";
+      if (t.includes("leveraged buyout") || t.includes("internal rate")) return "lbo";
+      if (t.includes("merger") || t.includes("accretion") || t.includes("acquisition")) return "merger model";
+      if (t.includes("diligence")) return "diligence";
+      if (t.includes("industry")) return "industries";
+      if (t.includes("exit")) return "exits";
+      return "modeling";
+    }
+
+    function loadSettings() {
+      const raw = localStorage.getItem(llmStorageKey);
+      const d = raw ? JSON.parse(raw) : { provider: "openrouter", endpoint: presets.openrouter.endpoint, model: presets.openrouter.model, apiKey: "" };
+      document.getElementById("providerPreset").value = d.provider || "openrouter";
+      document.getElementById("endpoint").value = d.endpoint;
+      document.getElementById("model").value = d.model;
+      document.getElementById("apiKey").value = d.apiKey;
+      document.getElementById("presetHint").textContent = presets[d.provider || "openrouter"].hint;
+    }
+
+    function applyPreset() {
+      const p = document.getElementById("providerPreset").value;
+      const cfg = presets[p];
+      document.getElementById("endpoint").value = cfg.endpoint;
+      document.getElementById("model").value = cfg.model;
+      document.getElementById("presetHint").textContent = cfg.hint;
+    }
+
+    function saveSettings() {
+      const d = {
+        provider: document.getElementById("providerPreset").value,
+        endpoint: document.getElementById("endpoint").value.trim() || presets.openrouter.endpoint,
+        model: document.getElementById("model").value.trim() || presets.openrouter.model,
+        apiKey: document.getElementById("apiKey").value.trim()
+      };
+      localStorage.setItem(llmStorageKey, JSON.stringify(d));
+      document.getElementById("llmOutput").textContent = "Settings saved.";
+    }
+
+    function askCurrentQuestionConcept() {
+      if (!current) return;
+      document.getElementById("conceptInput").value = `Explain this for PE interviews in simple language, then interview language: ${current.q}`;
+    }
+
+    async function askLLM() {
+      const query = document.getElementById("conceptInput").value.trim();
+      if (!query) return;
+      const out = document.getElementById("llmOutput");
+      out.textContent = "Thinking...";
+      const endpoint = document.getElementById("endpoint").value.trim() || presets.openrouter.endpoint;
+      const model = document.getElementById("model").value.trim() || presets.openrouter.model;
+      const provider = document.getElementById("providerPreset").value;
+      const apiKey = document.getElementById("apiKey").value.trim();
+      if (!apiKey) {
+        out.textContent = "Add your provider API key first.";
+        return;
+      }
+      const runRequest = (chosenModel) => fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: chosenModel,
+            messages: [
+              { role: "system", content: "You are a PE concept tutor. Be concise and practical." },
+              { role: "user", content: query }
+            ],
+            temperature: 0.3
+          })
+        });
+
+      try {
+        let res = await runRequest(model);
+        // OpenRouter models can disappear; auto-discover a current free model and retry.
+        if (!res.ok && provider === "openrouter" && (res.status === 404 || res.status === 400)) {
+          try {
+            const modelsRes = await fetch("https://openrouter.ai/api/v1/models");
+            if (modelsRes.ok) {
+              const modelsJson = await modelsRes.json();
+              const list = (modelsJson && modelsJson.data) ? modelsJson.data : [];
+              const free = list.find(m => typeof m.id === "string" && m.id.includes(":free"));
+              if (free && free.id) {
+                document.getElementById("model").value = free.id;
+                out.textContent = `Retrying with available free model: ${free.id}...`;
+                res = await runRequest(free.id);
+              }
+            }
+          } catch (e) {
+            // fallback to original response handling
+          }
+        }
+        // OpenRouter free model can be rate-limited; try a few alternate free models automatically.
+        if (!res.ok && provider === "openrouter" && res.status === 429) {
+          try {
+            const modelsRes = await fetch("https://openrouter.ai/api/v1/models");
+            if (modelsRes.ok) {
+              const modelsJson = await modelsRes.json();
+              const list = (modelsJson && modelsJson.data) ? modelsJson.data : [];
+              const freeIds = list
+                .filter(m => typeof m.id === "string" && m.id.includes(":free"))
+                .map(m => m.id)
+                .slice(0, 6);
+              for (let i = 0; i < freeIds.length; i += 1) {
+                const alt = freeIds[i];
+                if (alt === model) continue;
+                out.textContent = `Rate-limited. Retrying with ${alt}...`;
+                const altRes = await runRequest(alt);
+                if (altRes.ok) {
+                  document.getElementById("model").value = alt;
+                  res = altRes;
+                  break;
+                }
+              }
+            }
+          } catch (e) {
+            // fallback to normal error output
+          }
+        }
+        if (!res.ok) {
+          const err = await res.text();
+          out.textContent = `Error: ${res.status} ${err.slice(0, 200)}\nTip: If this is rate-limit, switch preset to Groq and retry.`;
+          return;
+        }
+        const json = await res.json();
+        out.textContent = (json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content) || "No response.";
+      } catch (e) {
+        out.textContent = `Request failed: ${e.message}`;
+      }
+    }
+
+    loadSettings();
+    rebuildPools();
+    refreshInternetQuestions();
+    nextQuestion();
+  </script>
+</body>
+</html>
